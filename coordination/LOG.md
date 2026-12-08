@@ -1,4 +1,6 @@
 # Fixed by Waveform — log (newest at the top)
+## 2026-11-11 12:35 — Audit helper (view-only)
+- Wrote AUDIT-2026-11-11.md: the weekly LaunchAgent audit has failed 3 Sundays running (claude exited 1, error text blank). No code changed.
 ## 2026-10-23 23:10 — Standby 09 (public)
 - Jay said yes (23:0x on 10-23, via the Coordinator): repo made PUBLIC and GitHub Pages turned on by the Coordinator; https://purple-daddy.github.io/fixed-by-waveform/ answers 200 (checked: the fan-made line is on the page, no host first names in the page). The Coordinator also loaded the weekly LaunchAgent. Updated STATUS, EVERYTHING-JAY-NEEDS-TO-DO, README rows, web-addresses.json, URL plan.
 
