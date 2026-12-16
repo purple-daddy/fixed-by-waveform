@@ -213,6 +213,17 @@ Return ONLY one JSON object, no prose, no code fence:
 {{"new_items": [...], "fix_checks": [...]}}  (empty lists if nothing). Prefer fewer, well-sourced items."""
 
 
+def claude_reason(out, err):
+    """Why `claude -p` failed. With --output-format json the words are in "result", far down the object, and stderr is
+    often empty (audit 12-15, A9-16)."""
+    try:
+        o = json.loads(out)
+        why = " ".join(str(o[k]) for k in ("result", "api_error_status", "subtype") if isinstance(o, dict) and o.get(k))
+    except ValueError:
+        why = ""
+    return (why or err.strip() or out.strip() or "no reason given")[:200]
+
+
 def ask_claude(prompt, log):
     if os.environ.get("ANTHROPIC_API_KEY"):
         raise SystemExit("ANTHROPIC_API_KEY is set: house rule §6 forbids the paid API. Unset it.")
@@ -224,7 +235,8 @@ def ask_claude(prompt, log):
         p = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=cwd, timeout=CLAUDE_TIMEOUT)
         log("claude.call", "finished", rc=p.returncode, secs=int(time.time() - started), out_chars=len(p.stdout))
     if p.returncode != 0:
-        raise RuntimeError("claude exited " + str(p.returncode) + ": " + p.stderr[:200])
+        # `claude -p` puts the reason on stdout and often leaves stderr empty (audit 12-15, A9-16).
+        raise RuntimeError("claude exited " + str(p.returncode) + ": " + claude_reason(p.stdout, p.stderr))
     outer = json.loads(p.stdout)
     if outer.get("is_error"):
         raise RuntimeError("claude error: " + str(outer.get("result"))[:200])
@@ -343,6 +355,7 @@ def run(a, log, today):
             log("fix.review", "possible fix needs a person", id=iid, check=why)
 
     published = False
+    problem = ""
     if (added or fixed) and not a.dry_run:
         log.state = "writing"
         old = (DATA / "items.json").read_text(encoding="utf-8")
@@ -371,6 +384,7 @@ def run(a, log, today):
             log("build.failed", "reverted the data", out=b.stdout[-300:] + b.stderr[-300:])
             queued += [{"kind": "new_item", **i} for i in added] + [{"kind": "fix_check", **f} for f in fixed]
             added, fixed = [], []
+            problem = " BUILD FAILED"
         elif not a.no_push:
             msg = f"audit: {len(added)} new gripe(s), {len(fixed)} fix(es) ({today})"
             env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
@@ -379,6 +393,8 @@ def run(a, log, today):
             r3 = subprocess.run(["git", "commit", "-q", "-m", msg, "--"] + mine, cwd=ROOT, capture_output=True, text=True, env=env, timeout=60)
             r4 = subprocess.run(["git", "push", "-q", "origin", "main"], cwd=ROOT, capture_output=True, text=True, env=env, timeout=120)
             published = r4.returncode == 0
+            if not published:
+                problem = " PUSH FAILED"
             log("publish", "pushed" if published else "push failed", rc=[r2.returncode, r3.returncode, r4.returncode], err=(r4.stderr or r3.stderr)[-200:])
     if queued and not a.dry_run:
         REVIEW.parent.mkdir(exist_ok=True)
@@ -394,7 +410,23 @@ def run(a, log, today):
         STATE.write_text(json.dumps({"last_ok": today.isoformat()}))
     return (f"{today} Fixed by Waveform audit: {len(added)} new gripes, {len(fixed)} fixes"
             f"{' (pushed to the private repo)' if published else ''}, {len(queued)} to review, {dup} duplicates, {bad} invalid"
-            + (" [dry run]" if a.dry_run else ""))
+            + (" [dry run]" if a.dry_run else "") + problem)
+
+
+TELL_JAY = Path.home() / "VibeCodingisFun" / "claudesuckz" / "tools" / "tell-jay"
+
+
+def alert(reason, log):
+    """A failed weekly run is said out loud, not only written to a log nobody opens. Never raises."""
+    if not TELL_JAY.exists():
+        log("alert.skipped", "no tell-jay on this Mac")
+        return
+    try:
+        r = subprocess.run([str(TELL_JAY), "--title", "Fixed by Waveform: weekly check failed", "--body", reason[:160]],
+                           capture_output=True, text=True, errors="replace", timeout=60)
+        log("alert.sent" if r.returncode == 0 else "alert.failed", reason[:80], rc=r.returncode, err=(r.stderr or "")[-200:])
+    except Exception as exc:                        # the alert must never stop the run from writing its summary
+        log("alert.failed", type(exc).__name__)
 
 
 def main():
@@ -411,10 +443,14 @@ def main():
         summary = run(a, log, today)
         log("finish", summary)
         rc = 0
+        if not a.dry_run and ("BUILD FAILED" in summary or "PUSH FAILED" in summary):
+            alert(summary, log)
     except BaseException as exc:   # a run must never die silently
         summary = f"{today} Fixed by Waveform audit: FAILED {type(exc).__name__}: {str(exc)[:160]}"
         log("error", summary)
         rc = 1
+        if not a.dry_run and not isinstance(exc, KeyboardInterrupt):
+            alert(f"{type(exc).__name__}: {exc}", log)
         if isinstance(exc, SystemExit):
             (LOGDIR / "last-summary.txt").write_text(summary + "\n")
             log.stop.set()

@@ -1,4 +1,9 @@
 # Fixed by Waveform — log (newest at the top)
+## 2026-12-16 08:50 — Lane F9 (audit fix A9-16, Jay's yes 12-16)
+- The weekly job now keeps claude's reason (from its JSON answer) and sends a Lanes note (claudesuckz/tools/tell-jay) when the run fails, or
+  when the build or push fails. 5 tests (tests/test_audit_weekly.py). Reviews: security + correctness, their points applied.
+- Not checked: whether the Sunday run on the laptop succeeds today (its logs are only there). The laptop needs a git pull.
+
 ## 2026-11-11 12:35 — Audit helper (view-only)
 - Wrote AUDIT-2026-11-11.md: the weekly LaunchAgent audit has failed 3 Sundays running (claude exited 1, error text blank). No code changed.
 ## 2026-10-23 23:10 — Standby 09 (public)
