@@ -1450,5 +1450,27 @@
   "checkable": true,
   "how_to_check": "",
   "notes": "Added by the weekly audit; not yet re-tested."
+ },
+ {
+  "id": "fitbod-fitbod-sidebar-and-calendar-broke-after-the-iphone-du",
+  "title": "Fitbod sidebar and calendar broke after the iPhone Duo update",
+  "company": "Fitbod",
+  "product": "Fitbod app",
+  "category": "app",
+  "description": "After Fitbod's iPhone Duo update, the host found the delete button in the sidebar did nothing and the calendar view was broken.",
+  "raised_by": "unknown",
+  "raised_by_detail": null,
+  "raised_by_verified": false,
+  "episode": "Instagram Wants to be YouTube Now?",
+  "episode_date": "2026-11-06",
+  "episode_url": "https://podscripts.co/podcasts/waveform-the-mkbhd-podcast/instagram-wants-to-be-youtube-now",
+  "status": "unknown",
+  "fixed_in": null,
+  "fixed_date": null,
+  "fix_source": null,
+  "credited_to_waveform": null,
+  "checkable": true,
+  "how_to_check": "",
+  "notes": ""
  }
 ]
