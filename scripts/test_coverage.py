@@ -63,6 +63,9 @@ class Coverage(unittest.TestCase):
         self.assertEqual(ans["checked"]["episodes"][0]["date"], "2026-12-11")
         self.assertEqual(A.parse_answer('{"new_items": []}')["checked"], {})
 
+    def test_prompt_says_the_quote_must_show_the_gripe(self):
+        self.assertIn("the quote must show the gripe itself", A.PROMPT)
+
     def test_prompt_demands_the_episode_list(self):
         p = A.build_prompt([], "2026-10-23", TODAY)
         self.assertIn("checked.episodes", p)
