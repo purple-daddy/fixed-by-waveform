@@ -275,21 +275,16 @@ def slug(s):
 # ------------------------------------------------------------------ the run
 def run(a, log, today):
     items = json.loads((DATA / "items.json").read_text())
-    try:
-        since = json.loads(STATE.read_text()).get("last_ok") or "2026-10-23"
-    except (OSError, ValueError):
-        since = "2026-10-23"
-    if a.since and valid_date(a.since):
-        since = a.since
+    since = lookback(a, today)
     log("start", "weekly audit", since=since, items=len(items), dry_run=a.dry_run)
-    log.state = "asking claude"
-    tracked = "\n".join(f"- {i['episode_date']} {i['company']}: {i['title'][:80]}" for i in items)
-    open_items = "\n".join(f"- {i['id']} | {i['title'][:80]} | {i['company']} | {i['status']}" for i in items
-                           if i["status"] in ("not_fixed", "unknown"))
-    if a.fake_answer:
+    log.state = "reading findings" if a.findings else "asking claude"
+    if a.findings:
+        raw = read_findings(a.findings)
+        log("findings", "loaded (research done outside this script)", path=a.findings, chars=len(raw))
+    elif a.fake_answer:
         raw = Path(a.fake_answer).read_text()
     else:
-        raw = ask_claude(PROMPT.format(today=today, since=since, cats=", ".join(CATEGORIES), tracked=tracked, open_items=open_items), log)
+        raw = ask_claude(build_prompt(items, since, today), log)
     ans = parse_answer(raw)
     log("answer", "parsed", new=len(ans["new_items"]), fixes=len(ans["fix_checks"]))
 
@@ -408,6 +403,10 @@ def run(a, log, today):
     if not a.dry_run:
         STATE.parent.mkdir(exist_ok=True)
         STATE.write_text(json.dumps({"last_ok": today.isoformat()}))
+    if a.dry_run and (added or fixed):   # show exactly what a real run would publish
+        print(json.dumps({"new_items": [{k: it[k] for k in ("title", "company", "description", "episode", "episode_date", "episode_url", "quote", "quote_check")} for it in added],
+                          "fixes": [{k: f[k] for k in ("id", "new_status", "fixed_in", "fixed_date", "fix_source", "quote", "quote_check")} for f in fixed]},
+                         ensure_ascii=False, indent=1))
     return (f"{today} Fixed by Waveform audit: {len(added)} new gripes, {len(fixed)} fixes"
             f"{' (pushed to the private repo)' if published else ''}, {len(queued)} to review, {dup} duplicates, {bad} invalid"
             + (" [dry run]" if a.dry_run else "") + problem)
@@ -429,6 +428,38 @@ def alert(reason, log):
         log("alert.failed", type(exc).__name__)
 
 
+MAX_FINDINGS = 300_000   # a findings file bigger than this is refused, never parsed
+
+
+def read_findings(path):
+    """Text of a research result made by a scheduled task or by hand. Untrusted: it goes through every check in run()."""
+    p = Path(path)
+    if not p.is_file():
+        raise SystemExit(f"findings file not found: {p}")
+    if p.stat().st_size > MAX_FINDINGS:
+        raise SystemExit(f"findings file is over {MAX_FINDINGS // 1000} KB; refused")
+    try:
+        return p.read_bytes().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise SystemExit("findings file is not UTF-8 text; refused")
+
+
+def lookback(a, today):
+    if a.since and valid_date(a.since):
+        return a.since
+    try:
+        return json.loads(STATE.read_text()).get("last_ok") or "2026-10-23"
+    except (OSError, ValueError):
+        return "2026-10-23"
+
+
+def build_prompt(items, since, today):
+    tracked = "\n".join(f"- {i['episode_date']} {i['company']}: {i['title'][:80]}" for i in items)
+    open_items = "\n".join(f"- {i['id']} | {i['title'][:80]} | {i['company']} | {i['status']}" for i in items
+                           if i["status"] in ("not_fixed", "unknown"))
+    return PROMPT.format(today=today, since=since, cats=", ".join(CATEGORIES), tracked=tracked, open_items=open_items)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
@@ -436,9 +467,18 @@ def main():
     ap.add_argument("--auto-fixes", action="store_true", help="let verified fixes go live without a person (default: review file)")
     ap.add_argument("--since", help="YYYY-MM-DD: look for episodes after this date (default: the last successful audit)")
     ap.add_argument("--fake-answer")
+    ap.add_argument("--findings", help="a research result (JSON file) to check, instead of asking Claude")
+    ap.add_argument("--print-prompt", action="store_true", help="print the research prompt and lookback, then stop")
     a = ap.parse_args()
-    log = Log()
+    if a.findings and a.fake_answer:
+        ap.error("use --findings or --fake-answer, not both")
     today = datetime.date.today()
+    if a.print_prompt:
+        since = lookback(a, today)
+        print(build_prompt(json.loads((DATA / "items.json").read_text()), since, today))
+        print(f"LOOKBACK since: {since}", file=sys.stderr)
+        return 0
+    log = Log()
     try:
         summary = run(a, log, today)
         log("finish", summary)
