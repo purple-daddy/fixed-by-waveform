@@ -209,8 +209,15 @@ Already tracked (do NOT repeat as new):
 OPEN items to re-check:
 {open_items}
 
+Step 0 (do this first): list EVERY episode of the show published after {since}, from the show's public RSS feed
+(https://feeds.megaphone.fm/STU4418364045) or its podcast page, with its transcript page (podscripts.co). Put each one in
+"checked.episodes" with title, date (YYYY-MM-DD), transcript_url (an https page you read) and segment_found (true or false),
+whether or not the segment was in it. The show is weekly, so a run with no episode listed is a failed run, never "nothing new".
+
 Return ONLY one JSON object, no prose, no code fence:
-{{"new_items": [...], "fix_checks": [...]}}  (empty lists if nothing). Prefer fewer, well-sourced items."""
+{{"new_items": [...], "fix_checks": [...],
+ "checked": {{"episodes": [{{"title": "...", "date": "YYYY-MM-DD", "transcript_url": "https://...", "segment_found": true}}]}}}}
+(empty lists if nothing new). Prefer fewer, well-sourced items."""
 
 
 def claude_reason(out, err):
@@ -249,7 +256,36 @@ def parse_answer(text):
     if a < 0 or b <= a:
         raise ValueError("no JSON object in the answer")
     obj = json.loads(text[a:b + 1])
-    return {k: obj.get(k) if isinstance(obj.get(k), list) else [] for k in ("new_items", "fix_checks")}
+    out = {k: obj.get(k) if isinstance(obj.get(k), list) else [] for k in ("new_items", "fix_checks")}
+    out["checked"] = obj.get("checked") if isinstance(obj.get("checked"), dict) else {}
+    return out
+
+
+def require_coverage(checked, since, today):
+    """A run must say which episodes it checked. An empty list, or none published after the last audit when the last audit
+    is over 8 days old, is a failed run, never a quiet 'nothing new'. Raising means the lookback is not moved."""
+    eps = (checked or {}).get("episodes")
+    if not isinstance(eps, list):
+        eps = []
+    good = []
+    for e in eps[:50]:                       # a cap: each entry costs a DNS lookup in public_https
+        if not isinstance(e, dict):
+            continue
+        d = clean(e.get("date"), 10)
+        url = clean(e.get("transcript_url"), 500)
+        host = (urllib.parse.urlsplit(url).hostname or "").lower() if url.startswith("https://") else ""
+        on_transcript_site = any(host == x or host.endswith("." + x) for x in EPISODE_DOMAINS)
+        if valid_date(d) and "2008-01-01" <= d <= today.isoformat() and on_transcript_site \
+                and clean(e.get("title"), 200) and public_https(url):
+            good.append({"title": clean(e.get("title"), 200), "date": d, "transcript_url": url,
+                         "segment_found": e.get("segment_found") is True})
+    if not good:
+        raise RuntimeError(f"no episodes listed as checked (since {since}): failed run, lookback not moved")
+    days = (today - datetime.date.fromisoformat(since)).days
+    if days > 8 and not any(g["date"] > since for g in good):
+        raise RuntimeError(f"no episode after {since} in the checked list, but the last audit was {days} days ago: "
+                           "failed run, lookback not moved")
+    return good
 
 
 EPISODE_DOMAINS = ("podscripts.co", "pod.wave.co", "wave.co")   # new gripes go live only from these transcript hosts; others -> review
@@ -286,7 +322,8 @@ def run(a, log, today):
     else:
         raw = ask_claude(build_prompt(items, since, today), log)
     ans = parse_answer(raw)
-    log("answer", "parsed", new=len(ans["new_items"]), fixes=len(ans["fix_checks"]))
+    episodes = require_coverage(ans["checked"], since, today)
+    log("answer", "parsed", new=len(ans["new_items"]), fixes=len(ans["fix_checks"]), episodes_checked=len(episodes))
 
     log.state = "checking"
     by_id = {i["id"]: i for i in items}
@@ -448,9 +485,10 @@ def lookback(a, today):
     if a.since and valid_date(a.since):
         return a.since
     try:
-        return json.loads(STATE.read_text()).get("last_ok") or "2026-10-23"
-    except (OSError, ValueError):
-        return "2026-10-23"
+        last = json.loads(STATE.read_text()).get("last_ok")
+    except (OSError, ValueError, AttributeError):
+        last = None
+    return last if valid_date(last or "") and last <= today.isoformat() else "2026-10-23"
 
 
 def build_prompt(items, since, today):
