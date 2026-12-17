@@ -1,4 +1,11 @@
 # Fixed by Waveform — log (newest at the top)
+
+## 2026-12-17 09:50 — Standby B (audit on newmini, first live run)
+- Audit now takes a research file (`--findings`), checked by the same gates. A run that lists no episodes checked, or no episode after the last audit when that is over 8 days old, fails and does not move the lookback. Quotes must show the gripe itself. Commits c86e7f3, a9bb114 (pushed).
+- First live run on newmini, with the research of 2026-12-17: 2 gripes published, commit 1ff852a, pushed: "YouTube Studio publish buttons show only half the time on Firefox" (10-30 episode) and "Instagram controls cover the send button on the iPhone Duo outer screen" (11-13 episode). Checked: the live page is byte-identical to docs/index.html (sha256 b7f9d922...).
+- Held in review: Fitbod (its gripe sentence does not name Fitbod, so the company-name gate refuses it), Rocket Money (same gate), X Chat fix (name gate), Google built-in cars partial fix (fix goes to review by default).
+- Fix checks are thin: four research passes over the 48 open items; most "no fix found" rests on search snippets. Treat them as not checked.
+- The laptop LaunchAgent is retired (should be unloaded there; not done from here).
 ## 2026-12-16 08:50 — Lane F9 (audit fix A9-16, Jay's yes 12-16)
 - The weekly job now keeps claude's reason (from its JSON answer) and sends a Lanes note (claudesuckz/tools/tell-jay) when the run fails, or
   when the build or push fails. 5 tests (tests/test_audit_weekly.py). Reviews: security + correctness, their points applied.
