@@ -1,5 +1,9 @@
 # Fixed by Waveform — log (newest at the top)
 
+## 2026-12-17 09:52 — Standby B (Fitbod added by hand)
+- Fitbod ("Fitbod sidebar and calendar broke after the iPhone Duo update", 11-06 episode) added by hand through scripts/add.py, commit c342bcb (pushed). Approved by hand, Coordinator, 12-17; read in the transcript (around 06:24 to 07:31, 11-06 episode).
+- Rocket Money, X Chat fix and Google built-in cars fix stay in reference/review.json.
+
 ## 2026-12-17 09:50 — Standby B (audit on newmini, first live run)
 - Audit now takes a research file (`--findings`), checked by the same gates. A run that lists no episodes checked, or no episode after the last audit when that is over 8 days old, fails and does not move the lookback. Quotes must show the gripe itself. Commits c86e7f3, a9bb114 (pushed).
 - First live run on newmini, with the research of 2026-12-17: 2 gripes published, commit 1ff852a, pushed: "YouTube Studio publish buttons show only half the time on Firefox" (10-30 episode) and "Instagram controls cover the send button on the iPhone Duo outer screen" (11-13 episode). Checked: the live page is byte-identical to docs/index.html (sha256 b7f9d922...).
